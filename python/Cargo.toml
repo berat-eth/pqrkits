@@ -1,0 +1,14 @@
+[package]
+name = "pqrkit-python"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pqrkit = { path = "../core" }
+pyo3 = { version = "0.30.1", features = ["abi3-py310"] }
+
+[lib]
+name = "pqrkit_python"
+crate-type = ["cdylib"]

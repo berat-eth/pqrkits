@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "pqrkit"
+description = "Hybrid post-quantum encryption with key rotation and forward-secret sessions"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dynamic = ["version"]
+
+[tool.maturin]
+module-name = "pqrkit"
+features = ["pyo3/extension-module"]
