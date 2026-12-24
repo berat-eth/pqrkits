@@ -13,6 +13,7 @@ Sürüm 0.1.0, 24.12.2026. Hiçbir paket yayınlanmadı. `pqrkit` geçici addır
 | 6 | Node.js | Tamam: yalnız Windows x64'te denendi. Fastify için ayrı eklenti gerekmedi |
 | 7 | Python | Tamam: yalnız Windows x64'te denendi |
 | 8 | Ana anahtar saklama | 32 baytlık anahtar arayüzü tamam; gerçek KMS ve TPM ile **denenmedi** |
+| 8b | Cihaza bağlama | Tamam: Windows DPAPI ve kurtarma dosyası. İkinci bir hesap ya da bilgisayarda **denenmedi**; TPM ve Linux desteği yok |
 | 9 | Servis | Tamam; TLS yok, yalnız yerel makine |
 | 10 | WireGuard anahtarı | Fonksiyon tamam; gerçek WireGuard ile **denenmedi** |
 | 11 | Sağlamlaştırma | Kısmi: rastgele girdi testi ve bağımlılık taraması var. Kapsamlı fuzz, Miri ve sabit zaman ölçümü **yapılmadı** |
@@ -28,6 +29,8 @@ Sürüm 0.1.0, 24.12.2026. Hiçbir paket yayınlanmadı. `pqrkit` geçici addır
 | ML-KEM için `libcrux` | Saf Rust, biçimsel doğrulama çalışması var; bağımsız denetimi bulunamadı, sürümü 0.0.x |
 | KMS/TPM için sağlayıcı kodu yok | 32 baytlık anahtar her sağlayıcıyla çalışır |
 | Bağlam ve başlık anahtara karışır | Ayrı AAD kodu gerekmez, yanlış bağlam yanlış anahtar gibi davranır |
+| Cihaz parmak izi yerine rastgele cihaz anahtarı | Parmak izi gizli değildir ve donanım değişince kaybolur |
+| Argon2id 256 MiB, 4 tur; maliyet dosyada yazılı | Deneme başına yaklaşık 5,6 kat süre, 4 kat bellek; ileride artırmak eskileri bozmaz |
 | `needsRekey` yalnız bildirir | İletişim kütüphane yüzünden kesilmez |
 | Kodda açıklama yok | Proje sahibinin tercihi; açıklamalar `docs` klasöründe |
 

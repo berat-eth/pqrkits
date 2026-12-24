@@ -16,7 +16,8 @@ Report vulnerabilities privately through the repository's **Security > Report a 
 ## Does not protect against
 
 - an attacker who controls the running application: they can call `open` themselves
-- a stolen keyring together with its password or wrapping key
+- a stolen keyring together with its password or wrapping key (and the device key, if bound)
+- on Windows, a program running as the same user: DPAPI unlocks the device key for it
 - an unknown sender: `sealTo` proves nothing about who encrypted the data
 - metadata: length, key id, message number and timing are visible
 - keys that survive in memory dumps, swap, snapshots or old copies of the keyring file

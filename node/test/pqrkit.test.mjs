@@ -26,6 +26,11 @@ test("rotates, forgets, exports and imports", () => {
   assert.throws(() => Keyring.import(ring.export(key), randomBytes(32)), /cannot open/);
   assert.throws(() => ring.export(""), /password is empty/);
   assert.throws(() => ring.export(Buffer.alloc(31)), /32 bytes/);
+  const both = ring.export("parola", key);
+  assert.equal(Keyring.import(both, "parola", key).open(sealed).toString(), "old");
+  assert.throws(() => Keyring.import(both, "parola"), /cannot open/);
+  assert.throws(() => Keyring.import(both, "parola", randomBytes(32)), /cannot open/);
+  assert.throws(() => ring.export(key, key), /needs a password/);
 
   ring.forget(old);
   assert.throws(() => ring.open(sealed), /cannot open/);

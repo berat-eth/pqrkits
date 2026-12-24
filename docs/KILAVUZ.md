@@ -144,11 +144,32 @@ pqrkit seal-to ring.pub yedek < a > b    açık anahtarla şifrele
 pqrkit rotate ring                       anahtarı yenile
 pqrkit ids ring                          anahtarları listele
 pqrkit forget ring KIMLIK                eski anahtarı yok et
+pqrkit bind ring kurtarma.txt            anahtarlığı bu Windows hesabına da bağla
+pqrkit recover ring kurtarma.txt         kurtarma dosyasıyla başka hesaba ya da cihaza izin ver
 ```
 
 - `open` sıfırdan farklı kodla biterse çıktıyı kullanmayın.
 - Windows'ta bu yönlendirmeleri `cmd` ile yapın; PowerShell 5 ikili veriyi bozar ve `<` işaretini desteklemez.
 - Yarıda kalan bir `rotate` ya da `forget` geride `ring.new` bırakırsa asıl dosya bozulmamıştır; `.new` dosyasını silip yineleyin.
+
+### Cihaza bağlama (Windows)
+`bind` rastgele bir cihaz anahtarı üretir. Anahtarlık bundan sonra parola **ve** cihaz anahtarı birlikteyken açılır.
+
+| Dosya | İçerik | Nerede durmalı |
+|---|---|---|
+| `ring` | Şifreli anahtarlık | Bilgisayarda, yedeği alınmış |
+| `ring.device` | Cihaz anahtarı, DPAPI ile bu Windows hesabına kilitli | `ring` dosyasının yanında |
+| `kurtarma.txt` | Cihaz anahtarının **açık** hâli | Yalnız çevrimdışı (USB, kasa); bilgisayardan silin |
+
+- Yeni bilgisayarda `ring` dosyasını kopyalayın, `recover` çalıştırın, aynı parolayı kullanın.
+- Windows yeniden kurulduysa önce eski `ring.device` dosyasını silin, sonra `recover` çalıştırın.
+- `bind` öncesinden kalan `ring` kopyaları yalnız parolayla açılır; onları silin.
+- Kurtarma dosyası ile Windows hesabı birlikte kaybolursa anahtarlık bir daha açılamaz.
+- Yalnız `ring` çalındığında korur. Windows oturumunuzu ele geçirene karşı korumaz. Diskin tamamı çalınırsa cihaz
+  anahtarının koruması Windows parolanızın gücüne bağlıdır; BitLocker kullanın.
+
+Node ve Python'da aynı iş için ikinci sır verilir: `ring.export(parola, cihazAnahtari)`,
+`Keyring.import(veri, parola, cihazAnahtari)`, Python'da `Keyring.load(veri, parola, cihaz_anahtari)`.
 
 ### Örnek: okunamayan yedek
 ```
@@ -199,6 +220,9 @@ Yanlış anahtar, yanlış bağlam ve bozuk veri aynı hatayı verir (`cannot op
 yapılmaz. Kendi tarafınızda sırayla bakın: bağlam aynı mı, `ids` içinde o anahtar var mı, veri eksiksiz taşındı mı
 (ikili alan, base64).
 
+Parolayla açma bilerek yavaştır: Argon2id 256 MiB bellek ve 4 tur kullanır. Her komut satırı çağrısı bu bedeli öder.
+Sık çağrı gerekiyorsa servisi ya da `PQRKIT_KEY` kullanın. O kadar belleği olmayan makinede açma başarısız olur.
+
 ## 10. Başarım
 
 Tek ölçüm, bu geliştirme makinesinde, Node.js üzerinden:
@@ -210,3 +234,4 @@ Tek ölçüm, bu geliştirme makinesinde, Node.js üzerinden:
 | El sıkışma, iki taraf toplam | 1,2 ms |
 | Oturumda `send` + `receive` | 23 µs |
 | 64 MiB `seal` / `open` | 610 / 520 MiB/sn |
+| Parolayla anahtarlık açma (Rust, yalnız Argon2id) | 0,9 sn |

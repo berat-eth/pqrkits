@@ -1,9 +1,11 @@
+mod device;
 mod server;
 
 use pqrkit::{Keyring, Wrapping, sealer_to};
 use std::error::Error;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write, stdin, stdout};
+use std::path::Path;
 use zeroize::Zeroizing;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -13,6 +15,8 @@ const USAGE: &str = "usage:
   pqrkit rotate  RING             start using a new key
   pqrkit ids     RING             list key ids, oldest first
   pqrkit forget  RING ID          delete an old key for good
+  pqrkit bind    RING RECOVERY    also require this Windows account to open the ring
+  pqrkit recover RING RECOVERY    allow this Windows account, using the recovery file
   pqrkit public  RING             write the public key to stdout
   pqrkit seal    RING [CONTEXT]   encrypt stdin to stdout
   pqrkit seal-to PUBLIC [CONTEXT] encrypt stdin to stdout with a public key file
@@ -49,6 +53,12 @@ fn run(args: &[&str]) -> Result<()> {
             let mut keyring = load(ring)?;
             keyring.forget(unhex(id).ok_or("an id has 16 hex digits")?)?;
             save(ring, &keyring, false)
+        }
+        ["bind", ring, recovery] => bind(ring, recovery),
+        ["recover", ring, recovery] => {
+            let text = Zeroizing::new(fs::read_to_string(recovery)?);
+            let key = unhex(text.trim()).ok_or("a recovery file has 64 hex digits")?;
+            device::store(ring, &Zeroizing::new(key))
         }
         ["public", ring] => Ok(stdout().write_all(load(ring)?.public_key())?),
         ["seal", ring, context @ ..] => seal(load(ring)?.sealer(optional(context)?.as_bytes())),
@@ -95,7 +105,22 @@ fn pump(mut transform: impl FnMut(&[u8]) -> Result<Vec<u8>>) -> Result<()> {
     }
 }
 
-fn with_wrapping<T>(use_it: impl FnOnce(Wrapping) -> T) -> Result<T> {
+fn bind(ring: &str, recovery: &str) -> Result<()> {
+    if std::env::var_os("PQRKIT_KEY").is_some() {
+        return Err("bind works with PQRKIT_PASSWORD, not PQRKIT_KEY".into());
+    }
+    if device::path(ring).exists() {
+        return Err("this keyring is already bound".into());
+    }
+    let keyring = load(ring)?;
+    let mut key = Zeroizing::new([0; 32]);
+    getrandom::fill(&mut *key)?;
+    write_new(recovery, Zeroizing::new(hex(&*key)).as_bytes())?;
+    device::store(ring, &key)?;
+    save(ring, &keyring, false).inspect_err(|_| drop(fs::remove_file(device::path(ring))))
+}
+
+fn with_wrapping<T>(ring: &str, use_it: impl FnOnce(Wrapping) -> T) -> Result<T> {
     if let Ok(key) = std::env::var("PQRKIT_KEY").map(Zeroizing::new) {
         let key = Zeroizing::new(unhex(&key).ok_or("PQRKIT_KEY must have 64 hex digits")?);
         return Ok(use_it(Wrapping::Key(&key)));
@@ -106,34 +131,41 @@ fn with_wrapping<T>(use_it: impl FnOnce(Wrapping) -> T) -> Result<T> {
     if password.is_empty() {
         return Err("set PQRKIT_KEY or PQRKIT_PASSWORD".into());
     }
+    if device::path(ring).exists() {
+        let key = device::load(ring)?;
+        return Ok(use_it(Wrapping::PasswordAndKey(&password, &key)));
+    }
     Ok(use_it(Wrapping::Password(&password)))
 }
 
 fn load(path: &str) -> Result<Keyring> {
     let data = fs::read(path).map_err(|error| format!("{path}: {error}"))?;
-    Ok(with_wrapping(|wrapping| Keyring::import(&data, wrapping))??)
+    Ok(with_wrapping(path, |wrapping| {
+        Keyring::import(&data, wrapping)
+    })??)
 }
 
 fn save(path: &str, keyring: &Keyring, new: bool) -> Result<()> {
-    let data = with_wrapping(|wrapping| keyring.export(wrapping))?;
-    let target = if new {
-        path.to_string()
-    } else {
-        format!("{path}.new")
-    };
+    let data = with_wrapping(path, |wrapping| keyring.export(wrapping))?;
+    if new {
+        return write_new(path, &data);
+    }
+    let target = format!("{path}.new");
+    write_new(&target, &data)?;
+    Ok(fs::rename(&target, path)?)
+}
+
+fn write_new(path: impl AsRef<Path>, data: &[u8]) -> Result<()> {
+    let path = path.as_ref();
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options
-        .open(&target)
-        .map_err(|error| format!("{target}: {error}"))?;
-    file.write_all(&data)?;
-    file.sync_all()?;
-    if !new {
-        fs::rename(&target, path)?;
-    }
-    Ok(())
+        .open(path)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    file.write_all(data)?;
+    Ok(file.sync_all()?)
 }
 
 fn hex(bytes: &[u8]) -> String {

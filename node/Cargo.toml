@@ -9,6 +9,7 @@ publish = false
 napi = { version = "3.18.0", default-features = false, features = ["napi6"] }
 napi-derive = "3.9.0"
 pqrkit = { path = "../core" }
+zeroize = "1.9.2"
 
 [lib]
 crate-type = ["cdylib"]

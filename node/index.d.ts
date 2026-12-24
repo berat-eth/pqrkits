@@ -17,8 +17,8 @@ export declare class Handshake {
 
 export declare class Keyring {
   constructor()
-  static import(data: Buffer, secret: Data): Keyring
-  export(secret: Data): Buffer
+  static import(data: Buffer, secret: Data, deviceKey?: Buffer | undefined | null): Keyring
+  export(secret: Data, deviceKey?: Buffer | undefined | null): Buffer
   get ids(): Array<string>
   get publicKey(): Buffer
   rotate(): string

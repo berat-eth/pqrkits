@@ -97,6 +97,33 @@ class CliTest(unittest.TestCase):
         self.run_cli("ids", self.path, ok=False)
         self.run_cli("nonsense", ok=False)
 
+    @unittest.skipUnless(os.name == "nt", "device binding needs Windows")
+    def test_device_binding(self):
+        del self.env["PQRKIT_KEY"]
+        self.env["PQRKIT_PASSWORD"] = "parola"
+        ring, recovery = self.path + "2", pathlib.Path(self.path + ".recovery")
+        device = pathlib.Path(ring + ".device")
+        self.run_cli("new", ring)
+        sealed = self.run_cli("seal", ring, data=b"data")
+
+        self.run_cli("bind", ring, recovery)
+        self.run_cli("bind", ring, self.path + ".again", ok=False)
+        key = bytes.fromhex(recovery.read_text())
+        self.assertNotIn(key, device.read_bytes())
+        self.run_cli("rotate", ring)
+        self.assertEqual(self.run_cli("open", ring, data=sealed), b"data")
+        self.assertEqual(len(Keyring.load(pathlib.Path(ring).read_bytes(), "parola", key).ids), 2)
+
+        blob = device.read_bytes()
+        device.write_bytes(blob[:-1] + bytes([blob[-1] ^ 1]))
+        self.run_cli("open", ring, data=sealed, ok=False)
+        device.unlink()
+        self.run_cli("open", ring, data=sealed, ok=False)
+        self.run_cli("recover", ring, recovery)
+        self.assertEqual(self.run_cli("open", ring, data=sealed), b"data")
+        self.env["PQRKIT_PASSWORD"] = "yanlis"
+        self.run_cli("open", ring, data=sealed, ok=False)
+
     def test_service(self):
         service = subprocess.Popen([CLI, "serve", self.path, "0"], stderr=subprocess.PIPE, text=True, encoding="utf-8", env=self.env)
         url = re.search(r"http://\S+", service.stderr.readline())[0]

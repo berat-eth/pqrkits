@@ -210,9 +210,12 @@ def key_id(public):
     return hashlib.sha256(public).digest()[:8]
 
 
-def import_seeds(exported, secret):
+def import_seeds(exported, secret, device_key=None):
     if isinstance(secret, str):
-        kdf = Argon2id(salt=exported[10:34], length=32, iterations=3, lanes=1, memory_cost=65536)
+        memory, passes = int.from_bytes(exported[2:6], "big"), int.from_bytes(exported[6:10], "big")
+        kdf = Argon2id(
+            salt=exported[10:34], length=32, iterations=passes, lanes=1, memory_cost=memory, secret=device_key
+        )
         secret = kdf.derive(secret.encode())
     return split(unseal(exported, 24, secret, b""), 32)
 

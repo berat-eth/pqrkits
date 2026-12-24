@@ -25,8 +25,15 @@ class PqrkitTest(unittest.TestCase):
             self.assertEqual(Keyring.load(ring.export(secret), secret).open(sealed), b"old")
         with self.assertRaises(OpenError):
             Keyring.load(ring.export("parola"), "yanlis")
+        key = os.urandom(32)
+        both = ring.export("parola", key)
+        self.assertEqual(Keyring.load(both, "parola", key).open(sealed), b"old")
+        with self.assertRaises(OpenError):
+            Keyring.load(both, "parola")
         with self.assertRaises(ValueError):
             ring.export("")
+        with self.assertRaises(ValueError):
+            ring.export(key, key)
         ring.forget(old)
         with self.assertRaises(OpenError):
             ring.open(sealed)

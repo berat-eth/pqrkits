@@ -69,10 +69,19 @@ nonce_i = 0x000000 || i[8, büyük uçlu] || (i = n ? 1 : 0)
 | 1 | `seal` | `id(pk)` | 24 rastgele bayt | `KDF(seed, "", "seal", "")` | 82 |
 | 2 | `sealTo` | `id(pk)` | `ct` [1120] | X-Wing `ss` | 1178 |
 | 3 | anahtarla dışa aktarma | 0 | 24 rastgele bayt | verilen 32 bayt | 82 |
-| 4 | parolayla dışa aktarma | 0 | 24 rastgele bayt | Argon2id(parola, tuz, m = 64 MiB, t = 3, p = 1) | 82 |
+| 4 | parolayla dışa aktarma | maliyet | 24 rastgele bayt | Argon2id(parola, tuz, gizli = boş, m, t, p = 1) | 82 |
 | 7 | oturum | sıra no | yok | mesaj anahtarı `MK_i` | 58 |
+| 8 | parola + cihaz anahtarıyla dışa aktarma | maliyet | 24 rastgele bayt | Argon2id(parola, tuz, gizli = `D`[32], m, t, p = 1) | 82 |
 
 Kip 5 ve 6 el sıkışma iletileridir (bölüm 5) ve bu gövdeyi taşımaz.
+
+Maliyet `m[4, KiB] || t[4]` büyük uçludur; şu an `m = 262144` (256 MiB), `t = 4`. Sıfır, ilk sürümün `64 MiB, t = 3`
+ayarı demektir. Açarken `m ≤ 1 GiB` ve `t ≤ 16` aranır. Maliyet `hdr` içinde olduğu için anahtara karışır; düşürülürse
+dosya açılmaz.
+
+Kip 8'de `D ←$ {0,1}^256` bilinmeden parola denemek sonuç vermez: her deneme ayrıca `D`'yi, yani `2^256` olasılığı
+bulmayı gerektirir. `D` ele geçerse güvenlik kip 4'e iner. Parolanın `H` bitlik belirsizliği varsa kip 4'te beklenen iş
+`2^(H−1)` Argon2id hesabıdır; ayarı ağırlaştırmak bunu sabit bir çarpanla artırır, zayıf parolayı güçlü yapmaz.
 
 Anahtarlık: her anahtar tek bir `seed ←$ {0,1}^256` ile belirlenir; X-Wing sırrı `KDF(seed, "", "kem", "")`.
 
@@ -87,7 +96,7 @@ Anahtarlık: her anahtar tek bir `seed ←$ {0,1}^256` ile belirlenir; X-Wing s�
   kipe göre sabit ve `hdr` ile bağlı olduğundan aynı kip içinde bu eşleşme oluşmaz.
 
 Kod: `message.rs` → `header`, `Chunks::new`, `Chunks::nonce`, `Chunks::seal`, `Chunks::open`, `begin`;
-`keyring.rs` → `Key::new`, `message_secret`, `Wrapping::secret`
+`keyring.rs` → `Key::new`, `message_secret`, `Wrapping::secret`, `stretch`
 
 ## 4. Sayısal sınırlar
 

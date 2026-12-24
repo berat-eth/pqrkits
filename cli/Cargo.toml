@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1", "query"] }
+getrandom = "0.4.4"
 pqrkit = { path = "../core" }
 serde = { version = "1.0.230", features = ["derive"] }
 subtle = "2.6.1"
@@ -19,3 +20,6 @@ workspace = true
 [[bin]]
 name = "pqrkit"
 path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

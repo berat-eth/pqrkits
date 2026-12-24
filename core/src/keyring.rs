@@ -8,9 +8,15 @@ use zeroize::Zeroizing;
 
 pub type KeyId = [u8; 8];
 
+const ARGON2_MEMORY_KIB: u32 = 256 * 1024;
+const ARGON2_PASSES: u32 = 4;
+const MAX_ARGON2_MEMORY_KIB: u32 = 1024 * 1024;
+const MAX_ARGON2_PASSES: u32 = 16;
+
 pub enum Wrapping<'a> {
     Key(&'a [u8; 32]),
     Password(&'a str),
+    PasswordAndKey(&'a str, &'a [u8; 32]),
 }
 
 #[derive(Clone)]
@@ -119,22 +125,25 @@ impl Keyring {
 
     pub fn export(&self, wrapping: Wrapping) -> Vec<u8> {
         let salt = random::<24>();
-        let (mode, secret) = wrapping.secret(&*salt);
+        let cost = wrapping.cost();
+        let secret = wrapping
+            .secret(cost, &*salt)
+            .expect("the default cost is valid");
         let seeds = Zeroizing::new(
             self.keys
                 .iter()
                 .flat_map(|key| *key.seed)
                 .collect::<Vec<u8>>(),
         );
-        Sealer::new(mode, [0; 8], &*salt, &*secret, &[]).seal(&seeds)
+        Sealer::new(wrapping.mode(), cost, &*salt, &*secret, &[]).seal(&seeds)
     }
 
     pub fn import(data: &[u8], wrapping: Wrapping) -> Result<Self> {
-        let seeds = Zeroizing::new(message::open(data, &[], |stored, _, salt| {
+        let seeds = Zeroizing::new(message::open(data, &[], |stored, cost, salt| {
             if stored != wrapping.mode() {
                 return Err(Error::Open);
             }
-            Ok(wrapping.secret(salt).1)
+            wrapping.secret(cost, salt)
         })?);
         if seeds.is_empty() || seeds.len() % 32 != 0 {
             return Err(Error::Open);
@@ -153,24 +162,40 @@ impl Wrapping<'_> {
         match self {
             Wrapping::Key(_) => Mode::ExportKey,
             Wrapping::Password(_) => Mode::ExportPassword,
+            Wrapping::PasswordAndKey(..) => Mode::ExportPasswordAndKey,
         }
     }
 
-    fn secret(&self, salt: &[u8]) -> (Mode, Secret) {
-        let secret = match self {
-            Wrapping::Key(key) => Zeroizing::new(**key),
-            Wrapping::Password(password) => {
-                let mut secret = Zeroizing::new([0; 32]);
-                let params =
-                    Params::new(64 * 1024, 3, 1, Some(32)).expect("parameters are constant");
-                Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-                    .hash_password_into(password.as_bytes(), salt, &mut *secret)
-                    .expect("salt and output lengths are constant");
-                secret
-            }
-        };
-        (self.mode(), secret)
+    fn cost(&self) -> [u8; 8] {
+        match self {
+            Wrapping::Key(_) => [0; 8],
+            _ => ((u64::from(ARGON2_MEMORY_KIB) << 32) | u64::from(ARGON2_PASSES)).to_be_bytes(),
+        }
     }
+
+    fn secret(&self, cost: [u8; 8], salt: &[u8]) -> Result<Secret> {
+        match self {
+            Wrapping::Key(key) => Ok(Zeroizing::new(**key)),
+            Wrapping::Password(password) => stretch(password, &[], cost, salt),
+            Wrapping::PasswordAndKey(password, key) => stretch(password, *key, cost, salt),
+        }
+    }
+}
+
+fn stretch(password: &str, key: &[u8], cost: [u8; 8], salt: &[u8]) -> Result<Secret> {
+    let (memory, passes) = match u64::from_be_bytes(cost) {
+        0 => (64 * 1024, 3),
+        cost => ((cost >> 32) as u32, cost as u32),
+    };
+    if memory > MAX_ARGON2_MEMORY_KIB || passes > MAX_ARGON2_PASSES {
+        return Err(Error::Open);
+    }
+    let params = Params::new(memory, passes, 1, Some(32)).map_err(|_| Error::Open)?;
+    let mut secret = Zeroizing::new([0; 32]);
+    Argon2::new_with_secret(key, Algorithm::Argon2id, Version::V0x13, params)
+        .and_then(|argon2| argon2.hash_password_into(password.as_bytes(), salt, &mut *secret))
+        .map_err(|_| Error::Open)?;
+    Ok(secret)
 }
 
 pub fn key_id(public_key: &[u8]) -> KeyId {

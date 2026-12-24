@@ -21,12 +21,13 @@ pub enum Mode {
     Hello = 5,
     Reply = 6,
     Session = 7,
+    ExportPasswordAndKey = 8,
 }
 
 impl Mode {
     fn salt_len(self) -> usize {
         match self {
-            Mode::Seal | Mode::ExportKey | Mode::ExportPassword => 24,
+            Mode::Seal | Mode::ExportKey | Mode::ExportPassword | Mode::ExportPasswordAndKey => 24,
             Mode::SealTo => crate::kem::CIPHERTEXT_LEN,
             Mode::Hello | Mode::Reply | Mode::Session => 0,
         }
@@ -255,6 +256,7 @@ fn sealed_mode(data: &[u8]) -> Result<Mode> {
         Mode::SealTo,
         Mode::ExportKey,
         Mode::ExportPassword,
+        Mode::ExportPasswordAndKey,
         Mode::Session,
     ]
     .into_iter()

@@ -35,13 +35,17 @@ enum Secret {
 }
 
 impl Secret {
-    fn wrapping(&self) -> PyResult<Wrapping<'_>> {
-        match self {
-            Secret::Password(password) if password.is_empty() => {
+    fn wrapping<'a>(&'a self, device_key: &'a Option<[u8; 32]>) -> PyResult<Wrapping<'a>> {
+        match (self, device_key) {
+            (Secret::Password(password), _) if password.is_empty() => {
                 Err(PyValueError::new_err("the password is empty"))
             }
-            Secret::Password(password) => Ok(Wrapping::Password(password)),
-            Secret::Key(key) => Ok(Wrapping::Key(key)),
+            (Secret::Password(password), None) => Ok(Wrapping::Password(password)),
+            (Secret::Password(password), Some(key)) => Ok(Wrapping::PasswordAndKey(password, key)),
+            (Secret::Key(key), None) => Ok(Wrapping::Key(key)),
+            (Secret::Key(_), Some(_)) => {
+                Err(PyValueError::new_err("a device key needs a password"))
+            }
         }
     }
 }
@@ -57,14 +61,16 @@ impl Keyring {
     }
 
     #[staticmethod]
-    fn load(data: &[u8], secret: Secret) -> PyResult<Self> {
-        pqrkit::Keyring::import(data, secret.wrapping()?)
+    #[pyo3(signature = (data, secret, device_key = None))]
+    fn load(data: &[u8], secret: Secret, device_key: Option<[u8; 32]>) -> PyResult<Self> {
+        pqrkit::Keyring::import(data, secret.wrapping(&device_key)?)
             .map(Keyring)
             .map_err(fail)
     }
 
-    fn export(&self, secret: Secret) -> PyResult<Bytes> {
-        Ok(self.0.export(secret.wrapping()?).into())
+    #[pyo3(signature = (secret, device_key = None))]
+    fn export(&self, secret: Secret, device_key: Option<[u8; 32]>) -> PyResult<Bytes> {
+        Ok(self.0.export(secret.wrapping(&device_key)?).into())
     }
 
     #[getter]

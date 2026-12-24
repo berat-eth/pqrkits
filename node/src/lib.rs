@@ -2,6 +2,7 @@ use napi::bindgen_prelude::{Buffer, Either, Result};
 use napi::{Error, Status};
 use napi_derive::napi;
 use pqrkit::Wrapping;
+use zeroize::Zeroizing;
 
 #[napi]
 pub type Data = Either<String, Buffer>;
@@ -29,16 +30,25 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn with_secret<T>(secret: &Data, use_it: impl FnOnce(Wrapping) -> T) -> Result<T> {
-    match secret {
-        Either::A(password) if password.is_empty() => Err(fail("the password is empty")),
-        Either::A(password) => Ok(use_it(Wrapping::Password(password))),
-        Either::B(key) => {
-            let key = (&**key)
-                .try_into()
-                .map_err(|_| fail("the wrapping key must have 32 bytes"))?;
-            Ok(use_it(Wrapping::Key(key)))
-        }
+fn with_secret<T>(
+    secret: &Data,
+    device_key: &Option<Buffer>,
+    use_it: impl FnOnce(Wrapping) -> T,
+) -> Result<T> {
+    let key = |bytes: &[u8]| {
+        <[u8; 32]>::try_from(bytes)
+            .map(Zeroizing::new)
+            .map_err(|_| fail("a key must have 32 bytes"))
+    };
+    match (secret, device_key) {
+        (Either::A(password), _) if password.is_empty() => Err(fail("the password is empty")),
+        (Either::A(password), None) => Ok(use_it(Wrapping::Password(password))),
+        (Either::A(password), Some(device_key)) => Ok(use_it(Wrapping::PasswordAndKey(
+            password,
+            &*key(device_key)?,
+        ))),
+        (Either::B(secret), None) => Ok(use_it(Wrapping::Key(&*key(secret)?))),
+        (Either::B(_), Some(_)) => Err(fail("a device key needs a password")),
     }
 }
 
@@ -54,15 +64,17 @@ impl Keyring {
     }
 
     #[napi(factory)]
-    pub fn import(data: Buffer, secret: Data) -> Result<Self> {
-        with_secret(&secret, |wrapping| pqrkit::Keyring::import(&data, wrapping))?
-            .map(Keyring)
-            .map_err(fail)
+    pub fn import(data: Buffer, secret: Data, device_key: Option<Buffer>) -> Result<Self> {
+        with_secret(&secret, &device_key, |wrapping| {
+            pqrkit::Keyring::import(&data, wrapping)
+        })?
+        .map(Keyring)
+        .map_err(fail)
     }
 
     #[napi]
-    pub fn export(&self, secret: Data) -> Result<Buffer> {
-        Ok(with_secret(&secret, |wrapping| self.0.export(wrapping))?.into())
+    pub fn export(&self, secret: Data, device_key: Option<Buffer>) -> Result<Buffer> {
+        Ok(with_secret(&secret, &device_key, |wrapping| self.0.export(wrapping))?.into())
     }
 
     #[napi(getter)]

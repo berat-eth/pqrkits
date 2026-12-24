@@ -95,9 +95,12 @@ fn exports_and_imports_all_keys() {
 
     let by_key = ring.export(Wrapping::Key(&key));
     let by_password = ring.export(Wrapping::Password("correct horse"));
+    let both = Wrapping::PasswordAndKey("correct horse", &key);
+    let by_both = ring.export(both);
     for restored in [
         Keyring::import(&by_key, Wrapping::Key(&key)).unwrap(),
         Keyring::import(&by_password, Wrapping::Password("correct horse")).unwrap(),
+        Keyring::import(&by_both, Wrapping::PasswordAndKey("correct horse", &key)).unwrap(),
     ] {
         assert_eq!(restored.ids(), ring.ids());
         assert_eq!(restored.open(&sealed, b"").unwrap(), b"data");
@@ -107,6 +110,20 @@ fn exports_and_imports_all_keys() {
     assert!(Keyring::import(&by_password, Wrapping::Password("wrong")).is_err());
     assert!(Keyring::import(&by_key, Wrapping::Password("correct horse")).is_err());
     assert!(Keyring::import(&sealed, Wrapping::Key(&key)).is_err());
+    for wrong in [
+        Wrapping::PasswordAndKey("correct horse", &[8; 32]),
+        Wrapping::PasswordAndKey("wrong", &key),
+        Wrapping::Password("correct horse"),
+        Wrapping::Key(&key),
+    ] {
+        assert!(Keyring::import(&by_both, wrong).is_err());
+    }
+
+    let mut unaffordable = by_password.clone();
+    unaffordable[2..10].fill(0xff);
+    let started = std::time::Instant::now();
+    assert!(Keyring::import(&unaffordable, Wrapping::Password("correct horse")).is_err());
+    assert!(started.elapsed().as_millis() < 100);
     assert!(ring.open(&by_key, b"").is_err());
 }
 

@@ -32,6 +32,15 @@ class MathTest(unittest.TestCase):
         self.assertEqual(publics[-1], self.ring.public_key)
         self.assertEqual([math.key_id(public).hex() for public in publics], self.ring.ids)
         self.assertEqual(math.import_seeds(self.ring.export("parola"), "parola"), self.seeds)
+        both = self.ring.export("parola", self.key)
+        self.assertEqual(math.import_seeds(both, "parola", self.key), self.seeds)
+        self.assertEqual(int.from_bytes(both[2:6], "big"), 256 * 1024)
+
+    def test_opens_a_keyring_with_the_original_argon2_cost(self):
+        salt = os.urandom(24)
+        kdf = math.Argon2id(salt=salt, length=32, iterations=3, lanes=1, memory_cost=65536)
+        old = math.seal(4, bytes(8), salt, kdf.derive(b"parola"), b"", b"".join(self.seeds))
+        self.assertEqual(pqrkit.Keyring.load(old, "parola").ids, self.ring.ids)
 
     def test_reference_opens_library_messages(self):
         for data in map(os.urandom, SIZES):

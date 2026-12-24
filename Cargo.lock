@@ -1105,10 +1105,12 @@ name = "pqrkit-cli"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "getrandom",
  "pqrkit",
  "serde",
  "subtle",
  "tokio",
+ "windows-sys",
  "zeroize",
 ]
 
@@ -1120,6 +1122,7 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "pqrkit",
+ "zeroize",
 ]
 
 [[package]]
